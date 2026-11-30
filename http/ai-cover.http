@@ -1,0 +1,70 @@
+### AI 翻唱接口测试（IntelliJ IDEA HTTP Client）
+### 前提：已执行 db/ai_cover_task.sql 建表；本机已开 SSH 隧道
+
+@host = http://localhost:8081
+@base = {{host}}/api/ai-cover
+@voice = MB_KLM4.3X4
+
+### 1. 健康检查（判断隧道是否通）
+GET {{base}}/health
+
+### 2. 音色列表
+GET {{base}}/voices
+
+### 3. 提交翻唱任务（authorized 必须为 true）
+# @name createCover
+POST {{base}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="swing.mp3"
+Content-Type: audio/mpeg
+
+< E:/ai-cover/uploads/swing.mp3
+--WebAppBoundary
+Content-Disposition: form-data; name="voice"
+
+{{voice}}
+--WebAppBoundary
+Content-Disposition: form-data; name="protect"
+
+0.5
+--WebAppBoundary
+Content-Disposition: form-data; name="indexRate"
+
+0.55
+--WebAppBoundary
+Content-Disposition: form-data; name="transpose"
+
+0
+--WebAppBoundary
+Content-Disposition: form-data; name="f0Method"
+
+rmvpe
+--WebAppBoundary
+Content-Disposition: form-data; name="authorized"
+
+true
+--WebAppBoundary--
+
+> {%
+    client.global.set("taskId", response.body.data.taskId);
+    client.log("taskId = " + response.body.data.taskId);
+    client.log("originalUrl = " + response.body.data.originalUrl);
+%}
+
+### 4. 查询进度（status=DONE 时会带 resultUrl）
+GET {{base}}/{{taskId}}
+
+### 5. 下载成品（302 跳转到 RustFS 预签名地址）
+GET {{base}}/{{taskId}}/file
+
+### 6. 我的翻唱记录（需要登录，请求头带 Authorization: Bearer <token>）
+GET {{base}}/history?page=1&size=20
+Authorization: Bearer {{token}}
+
+### 7. 调试：GPU 原始返回
+GET {{base}}/{{taskId}}/raw
+
+### 8. 直连 Python 层（绕过 Spring Boot，定位问题）
+GET http://localhost:8100/api/health
